@@ -1,10 +1,12 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate {
     let preferences = PetPreferences()
     private lazy var desktopWindow = DesktopPetWindow(preferences: preferences)
+    private var updaterController: SPUStandardUpdaterController?
 
     private lazy var settingsWindow: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(
@@ -24,12 +26,21 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.makeKeyAndOrderFront(nil)
     }
 
+    func checkForUpdates() {
+        updaterController?.checkForUpdates(nil)
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showSettings()
         return false
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updaterController = SPUStandardUpdaterController(
+            startingUpdater: true,
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
         preferences.visibilityChanged = { [weak self] in
             self?.updateVisibility()
         }

@@ -1,0 +1,90 @@
+name: Build and publish macOS release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import Developer ID certificate
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          test -n "$APPLE_CERTIFICATE_P12" || { echo "Missing APPLE_CERTIFICATE_P12 secret"; exit 1; }
+          CERTIFICATE_PATH="$RUNNER_TEMP/developer-id.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/release.keychain-db"
+          echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERTIFICATE_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/Developer ID Application/ { print $2; exit }')"
+          test -n "$SIGNING_IDENTITY" || { echo "No Developer ID Application identity was imported"; exit 1; }
+          echo "SIGNING_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Build universal app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          APP_BUILD="$((GITHUB_RUN_NUMBER + 1))"
+          swift package resolve
+          swift build -c release --triple arm64-apple-macosx14.0 --build-path .build/release-arm64
+          swift build -c release --triple x86_64-apple-macosx14.0 --build-path .build/release-x86_64
+
+          APP="$PWD/dist/iPet.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+          lipo -create \
+            .build/release-arm64/out/Products/Release/iPet \
+            .build/release-x86_64/out/Products/Release/iPet \
+            -output "$APP/Contents/MacOS/iPet"
+          cp -R .build/release-arm64/out/Products/Release/iPet_iPet.bundle "$APP/Contents/Resources/"
+          cp -R .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/"
+          cp Scripts/Info.plist "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD" "$APP/Contents/Info.plist"
+          codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/iPet-notarization.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/iPet-notarization.zip" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+          xcrun stapler staple "$APP"
+
+          mkdir -p "$RUNNER_TEMP/iPet-updates"
+          ARCHIVE="$RUNNER_TEMP/iPet-updates/iPet-$VERSION.zip"
+          ditto -c -k --keepParent "$APP" "$ARCHIVE"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle-private-key"
+          chmod 600 "$RUNNER_TEMP/sparkle-private-key"
+          .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file "$RUNNER_TEMP/sparkle-private-key" \
+            --download-url-prefix "https://github.com/EgeSnyrt/iPet/releases/download/$RELEASE_TAG/" \
+            --link "https://github.com/EgeSnyrt/iPet" \
+            "$RUNNER_TEMP/iPet-updates"
+          echo "UPDATE_ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+          echo "UPDATE_APPCAST=$RUNNER_TEMP/iPet-updates/appcast.xml" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/sparkle-private-key"
+
+      - name: Attach updater feed and app archive to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" "$UPDATE_ARCHIVE" "$UPDATE_APPCAST" --clobber

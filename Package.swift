@@ -7,7 +7,17 @@ let package = Package(
     products: [
         .executable(name: "iPet", targets: ["iPet"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1")
+    ],
     targets: [
-        .executableTarget(name: "iPet", resources: [.process("Resources")])
+        .executableTarget(
+            name: "iPet",
+            dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+            resources: [.process("Resources")],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
+            ]
+        )
     ]
 )

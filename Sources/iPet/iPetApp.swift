@@ -7,7 +7,11 @@ struct IPetApp: App {
 
     var body: some Scene {
         MenuBarExtra("iPet", systemImage: "pawprint.fill") {
-            MenuBarView(preferences: preferences, openSettings: delegate.showSettings)
+            MenuBarView(
+                preferences: preferences,
+                openSettings: delegate.showSettings,
+                checkForUpdates: delegate.checkForUpdates
+            )
         }
         .menuBarExtraStyle(.window)
     }

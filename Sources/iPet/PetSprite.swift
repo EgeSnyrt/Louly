@@ -141,9 +141,9 @@ struct DesktopPetView: View {
                     TimelineView(.periodic(from: .now, by: 1.0 / 12)) { context in
                         if pet.id == "louis", !playback.spotifyIsPlaying,
                            playback.isSleeping(at: context.date, options: preferences) {
-                            PetSprite(pet: pet, frame: playback.sleepFrame(at: context.date, options: preferences))
+                            TransitioningPetSprite(pet: pet, frame: playback.sleepFrame(at: context.date, options: preferences))
                         } else {
-                            PetSprite(pet: pet, frame: playback.frame(for: pet, at: context.date, options: preferences))
+                            TransitioningPetSprite(pet: pet, frame: playback.frame(for: pet, at: context.date, options: preferences))
                         }
                     }
                 }
@@ -151,6 +151,46 @@ struct DesktopPetView: View {
             .frame(width: preferences.size, height: preferences.size)
             .accessibilityLabel(pet.name)
             .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct TransitioningPetSprite: View {
+    let pet: Pet
+    let frame: Int
+
+    private func containsLocomotionFrame(_ frame: Int) -> Bool {
+        (15...30).contains(frame) || (35...50).contains(frame) || (59...90).contains(frame)
+    }
+
+    private var isLocomotionFrame: Bool {
+        containsLocomotionFrame(frame)
+    }
+
+    private var trailDirection: CGFloat {
+        if (15...22).contains(frame) || (35...42).contains(frame) || (59...66).contains(frame) || (75...82).contains(frame) {
+            return 1
+        }
+        return -1
+    }
+
+    private var frameTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity,
+            removal: .offset(x: -trailDirection * 2, y: 0).combined(with: .opacity)
+        )
+    }
+
+    var body: some View {
+        Group {
+            if pet.id == "louis", isLocomotionFrame {
+                PetSprite(pet: pet, frame: frame)
+                    .id(frame)
+                    .transition(frameTransition)
+                    .animation(.linear(duration: 0.065), value: frame)
+            } else {
+                PetSprite(pet: pet, frame: frame)
+            }
         }
     }
 }

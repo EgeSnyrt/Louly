@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarView: View {
     @Bindable var preferences: PetPreferences
     let openSettings: () -> Void
+    let checkForUpdates: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -14,6 +15,8 @@ struct MenuBarView: View {
             Button("Maskotları ve ayarları aç…") {
                 openSettings()
             }
+
+            Button("Güncellemeleri denetle…", action: checkForUpdates)
 
             Divider()
 
