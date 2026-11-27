@@ -12,19 +12,10 @@ was placed in the existing `/Applications/iPet.app` location. The published
 who install that DMG need one update-capable build installed before later
 versions can update automatically.
 
-Sparkle's private EdDSA key was generated into the maintainer Mac's login
-Keychain. Its public key is embedded in `Scripts/Info.plist`. Export the private
-key from Sparkle's package tool and add its contents as the repository Actions
-secret `SPARKLE_PRIVATE_KEY`:
-
-```sh
-swift package resolve
-.build/artifacts/sparkle/Sparkle/bin/generate_keys -x "$TMPDIR/ipet-sparkle-private-key"
-```
-
-Copy the file contents directly into GitHub repository **Settings → Secrets and
-variables → Actions**, then securely delete the temporary file. Never commit or
-paste the private key into source code or an issue.
+Sparkle's EdDSA private key is stored in the maintainer Mac's login Keychain and
+has been added to the repository Actions secret `SPARKLE_PRIVATE_KEY`. Its
+matching public key is embedded in `Scripts/Info.plist`. Never commit or paste
+the private key into source code or an issue.
 
 Add these additional Actions secrets:
 
