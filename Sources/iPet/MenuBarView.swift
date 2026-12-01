@@ -7,7 +7,7 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("iPet", systemImage: "pawprint.fill")
+            Label("Louly", systemImage: "pawprint.fill")
                 .font(.headline)
 
             Toggle("Maskotu göster", isOn: $preferences.isPetVisible)
@@ -20,7 +20,7 @@ struct MenuBarView: View {
 
             Divider()
 
-            Button("iPet’ten çık") {
+            Button("Louly’den çık") {
                 NSApplication.shared.terminate(nil)
             }
             .keyboardShortcut("q")

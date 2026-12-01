@@ -111,7 +111,7 @@ struct SettingsView: View {
                 Text("×")
             }
             if preferences.clickThrough {
-                Text("Tıklama tepkisi için Davranış bölümünde tıklamaları alttaki uygulamaya geçirme seçeneğini kapat.")
+                Text("Bu seçenek açıkken maskotla etkileşemez veya maskotu hareket ettiremezsin. Kapatmak için menü çubuğundaki Louly simgesine tıkla, “Maskotları ve ayarları aç…” seçeneğini seç ve Davranış bölümünde “Tıklamaları alttaki uygulamaya geçir” seçeneğini kapat.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -136,9 +136,9 @@ struct SettingsView: View {
             if preferences.selectedPetID == "louis" {
                 Toggle("Louis kendi kendine dolaşsın", isOn: $preferences.louisRoams)
             }
-            Toggle("iPet açıldığında ayarları göster", isOn: $preferences.showSettingsOnLaunch)
+            Toggle("Louly açıldığında ayarları göster", isOn: $preferences.showSettingsOnLaunch)
             if preferences.clickThrough {
-                Text("Bu seçenek açıkken maskot sürüklenemez.")
+                Text("Bu seçenek açıkken maskotla etkileşemez veya maskotu hareket ettiremezsin. Kapatmak için menü çubuğundaki Louly simgesine tıkla, “Maskotları ve ayarları aç…” seçeneğini seç ve Davranış bölümünde bu seçeneği kapat.")
                     .foregroundStyle(.secondary)
             }
         }

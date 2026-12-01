@@ -1,23 +1,43 @@
 # Automatic updates
 
-iPet uses Sparkle to check the latest stable GitHub Release feed and update the
+Louly uses Sparkle to check the latest stable GitHub Release feed and update the
 existing `.app` bundle in place. Automatic checks and downloads are enabled.
 The menu bar also has **Güncellemeleri denetle…** for a manual check.
 
-## One-time release setup
+## Release signing modes
 
-The currently installed build on this maintainer Mac now includes Sparkle and
-was placed in the existing `/Applications/iPet.app` location. The published
-`v0.1.0` release DMG predates Sparkle and does not include `appcast.xml`; users
-who install that DMG need one update-capable build installed before later
-versions can update automatically.
+The release workflow always builds universal arm64 and x86_64 binaries and
+requires the `SPARKLE_PRIVATE_KEY` Actions secret to sign the update feed.
+Developer ID credentials are optional as a complete set:
 
-Sparkle's EdDSA private key is stored in the maintainer Mac's login Keychain and
-has been added to the repository Actions secret `SPARKLE_PRIVATE_KEY`. Its
-matching public key is embedded in `Scripts/Info.plist`. Never commit or paste
-the private key into source code or an issue.
+- When all certificate and notarization credentials are configured, the
+  workflow signs with Developer ID, notarizes the app, staples its ticket,
+  and uploads a Sparkle update ZIP and `appcast.xml`.
+- When none are configured, the workflow ad-hoc signs the app and uploads an
+  `UNNOTARIZED` DMG alongside the Sparkle EdDSA-signed update ZIP and
+  `appcast.xml`. Partial credential configuration fails before building.
 
-Add these additional Actions secrets:
+## Opening an unnotarized download
+
+Download Louly only from the [official GitHub releases](https://github.com/EgeSnyrt/iPet/releases).
+This distribution is ad-hoc signed and not notarized by Apple. To approve it, open the DMG and
+drag Louly to Applications, then attempt to open Louly from Applications. When
+macOS blocks it, open **System Settings > Privacy & Security**, select **Open
+Anyway** for Louly, and confirm **Open** in the dialog. After this first
+approval, launch Louly normally. No Terminal command is needed.
+
+The published `v0.1.0` release predates Sparkle and has no update-capable
+appcast. Users on that version must install a newer DMG once before Sparkle
+can deliver subsequent updates.
+
+## Secrets
+
+`SPARKLE_PRIVATE_KEY` is required. Its matching public key is embedded in
+`Scripts/Info.plist`; never commit or paste the private key into source code or
+an issue.
+
+For Developer ID signing and notarization, configure all of these repository
+Actions secrets together:
 
 | Secret | Value |
 | --- | --- |
@@ -28,11 +48,6 @@ Add these additional Actions secrets:
 | `APPLE_TEAM_ID` | Apple Developer team ID |
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
 
-After configuring the secrets, publish a GitHub Release with a tag such as
-`v0.1.1`. The workflow builds a universal arm64/x86_64 app, signs and notarizes
-it, signs the update archive with Sparkle's EdDSA key, and attaches both the
-ZIP and `appcast.xml` to the release.
-
-The release workflow has not run yet. GitHub repository secrets and a Developer
-ID certificate are required before the first release can be published through
-it.
+The release workflow runs when a stable `vMAJOR.MINOR.PATCH` GitHub Release is
+published. It attaches the update ZIP and `appcast.xml`; the ad-hoc path also
+attaches the clearly named unnotarized DMG.

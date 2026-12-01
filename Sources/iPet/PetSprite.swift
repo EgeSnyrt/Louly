@@ -135,8 +135,10 @@ struct DesktopPetView: View {
         let pet = PetCatalog.pet(id: preferences.selectedPetID)
         if playback.visible {
             Group {
-                if reduceMotion || (pet.id != "louis" && !preferences.idleAnimation && (!preferences.clickAnimation || preferences.clickThrough)) {
-                    PetSprite(pet: pet, frame: pet.id == "louis" && playback.spotifyIsPlaying ? 51 : 0)
+                if reduceMotion {
+                    PetSprite(pet: pet, frame: staticFrame(for: pet))
+                } else if pet.id != "louis" && !preferences.idleAnimation && (!preferences.clickAnimation || preferences.clickThrough) {
+                    PetSprite(pet: pet, frame: staticFrame(for: pet))
                 } else {
                     TimelineView(.periodic(from: .now, by: 1.0 / 12)) { context in
                         if pet.id == "louis", !playback.spotifyIsPlaying,
@@ -152,6 +154,10 @@ struct DesktopPetView: View {
             .accessibilityLabel(pet.name)
             .allowsHitTesting(false)
         }
+    }
+
+    private func staticFrame(for pet: Pet) -> Int {
+        pet.id == "louis" && playback.spotifyIsPlaying ? 51 : 0
     }
 }
 

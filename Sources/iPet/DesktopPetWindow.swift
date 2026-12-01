@@ -15,7 +15,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             })
         ))
         window.styleMask = [.titled, .closable]
-        window.title = "iPet Ayarları"
+        window.title = "Louly Ayarları"
         window.isReleasedWhenClosed = false
         window.center()
         return window

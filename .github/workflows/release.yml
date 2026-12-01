@@ -14,13 +14,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Import Developer ID certificate
+      - name: Configure signing mode
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
-          test -n "$APPLE_CERTIFICATE_P12" || { echo "Missing APPLE_CERTIFICATE_P12 secret"; exit 1; }
+          set -euo pipefail
+          apple_credentials=("$APPLE_CERTIFICATE_P12" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_ID" "$APPLE_TEAM_ID" "$APPLE_APP_SPECIFIC_PASSWORD")
+          configured=0
+          for value in "${apple_credentials[@]}"; do
+            if [[ -n "$value" ]]; then configured=$((configured + 1)); fi
+          done
+          if (( configured != 0 && configured != ${#apple_credentials[@]} )); then
+            echo "Developer ID signing requires all certificate and notarization credentials; configure all or none." >&2
+            exit 1
+          fi
+          if (( configured == 0 )); then
+            echo "SIGNING_MODE=adhoc" >> "$GITHUB_ENV"
+            echo "This release will be unnotarized and needs Finder approval on first open." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test -n "$KEYCHAIN_PASSWORD" || { echo "Developer ID signing requires KEYCHAIN_PASSWORD." >&2; exit 1; }
           CERTIFICATE_PATH="$RUNNER_TEMP/developer-id.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/release.keychain-db"
           echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERTIFICATE_PATH"
@@ -33,6 +51,7 @@ jobs:
           SIGNING_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/Developer ID Application/ { print $2; exit }')"
           test -n "$SIGNING_IDENTITY" || { echo "No Developer ID Application identity was imported"; exit 1; }
           echo "SIGNING_IDENTITY=$SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          echo "SIGNING_MODE=developer-id" >> "$GITHUB_ENV"
 
       - name: Build universal app
         env:
@@ -43,48 +62,101 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)([-+][0-9A-Za-z.-]+)?$ ]] || {
+            echo "Release tag must be vMAJOR.MINOR.PATCH with an optional prerelease/build suffix" >&2
+            exit 1
+          }
           VERSION="${RELEASE_TAG#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Only stable numeric semantic versions can be published by this workflow" >&2
+            exit 1
+          }
+          test -n "$SPARKLE_PRIVATE_KEY" || { echo "Missing SPARKLE_PRIVATE_KEY secret" >&2; exit 1; }
+          [[ "$SIGNING_MODE" == developer-id || "$SIGNING_MODE" == adhoc ]] || { echo "Signing mode was not configured" >&2; exit 1; }
           APP_BUILD="$((GITHUB_RUN_NUMBER + 1))"
           swift package resolve
           swift build -c release --triple arm64-apple-macosx14.0 --build-path .build/release-arm64
           swift build -c release --triple x86_64-apple-macosx14.0 --build-path .build/release-x86_64
 
-          APP="$PWD/dist/iPet.app"
+          APP="$PWD/dist/Louly.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
           lipo -create \
-            .build/release-arm64/out/Products/Release/iPet \
-            .build/release-x86_64/out/Products/Release/iPet \
-            -output "$APP/Contents/MacOS/iPet"
+            .build/release-arm64/out/Products/Release/Louly \
+            .build/release-x86_64/out/Products/Release/Louly \
+            -output "$APP/Contents/MacOS/Louly"
           cp -R .build/release-arm64/out/Products/Release/iPet_iPet.bundle "$APP/Contents/Resources/"
           cp -R .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/"
           cp Scripts/Info.plist "$APP/Contents/Info.plist"
+          cp Scripts/LoulyAppIcon.icns "$APP/Contents/Resources/"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD" "$APP/Contents/Info.plist"
-          codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP"
-          codesign --verify --deep --strict --verbose=2 "$APP"
+          SPARKLE_FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+          test -d "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+          test -d "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+          if [[ "$SIGNING_MODE" == developer-id ]]; then
+            codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" \
+              "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+            codesign --force --options runtime --preserve-metadata=entitlements --timestamp --sign "$SIGNING_IDENTITY" \
+              "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+            codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" \
+              "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
+            codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$SPARKLE_FRAMEWORK/Versions/B/Updater.app"
+            codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$SPARKLE_FRAMEWORK"
+            codesign --verify --strict --verbose=2 "$SPARKLE_FRAMEWORK"
+            codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP"
+            codesign --verify --strict --verbose=2 "$APP"
+            codesign --verify --strict --verbose=2 "$APP/Contents/MacOS/Louly"
+            codesign --verify --strict --verbose=2 "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+            codesign --verify --strict --verbose=2 "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+            codesign --verify --strict --verbose=2 "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
+            codesign --verify --strict --verbose=2 "$SPARKLE_FRAMEWORK/Versions/B/Updater.app"
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/Louly-notarization.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/Louly-notarization.zip" \
+              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+            xcrun stapler staple "$APP"
+            codesign --verify --strict --verbose=2 "$APP"
+          else
+            codesign --force --sign - "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+            codesign --force --preserve-metadata=entitlements --sign - "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+            codesign --force --sign - "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
+            codesign --force --sign - "$SPARKLE_FRAMEWORK/Versions/B/Updater.app"
+            codesign --force --sign - "$SPARKLE_FRAMEWORK"
+            codesign --force --sign - "$APP"
+            codesign --verify --strict --verbose=2 "$APP"
+          fi
 
-          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/iPet-notarization.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/iPet-notarization.zip" \
-            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-            --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
-          xcrun stapler staple "$APP"
-
-          mkdir -p "$RUNNER_TEMP/iPet-updates"
-          ARCHIVE="$RUNNER_TEMP/iPet-updates/iPet-$VERSION.zip"
+          mkdir -p "$RUNNER_TEMP/Louly-updates"
+          ARCHIVE="$RUNNER_TEMP/Louly-updates/Louly-$VERSION.zip"
           ditto -c -k --keepParent "$APP" "$ARCHIVE"
+          if [[ "$SIGNING_MODE" == adhoc ]]; then
+            DMG="$RUNNER_TEMP/Louly-$VERSION-UNNOTARIZED.dmg"
+            DMG_STAGE="$RUNNER_TEMP/Louly-dmg-staging"
+            mkdir -p "$DMG_STAGE"
+            cp -R "$APP" "$DMG_STAGE/"
+            ln -s /Applications "$DMG_STAGE/Applications"
+            hdiutil create -volname "Louly $VERSION UNNOTARIZED" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG"
+            echo "UPDATE_DMG=$DMG" >> "$GITHUB_ENV"
+          fi
           printf '%s' "$SPARKLE_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle-private-key"
           chmod 600 "$RUNNER_TEMP/sparkle-private-key"
           .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
             --ed-key-file "$RUNNER_TEMP/sparkle-private-key" \
             --download-url-prefix "https://github.com/EgeSnyrt/iPet/releases/download/$RELEASE_TAG/" \
             --link "https://github.com/EgeSnyrt/iPet" \
-            "$RUNNER_TEMP/iPet-updates"
+            "$RUNNER_TEMP/Louly-updates"
           echo "UPDATE_ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
-          echo "UPDATE_APPCAST=$RUNNER_TEMP/iPet-updates/appcast.xml" >> "$GITHUB_ENV"
+          echo "UPDATE_APPCAST=$RUNNER_TEMP/Louly-updates/appcast.xml" >> "$GITHUB_ENV"
           rm -f "$RUNNER_TEMP/sparkle-private-key"
 
       - name: Attach updater feed and app archive to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" "$UPDATE_ARCHIVE" "$UPDATE_APPCAST" --clobber
+        run: |
+          set -euo pipefail
+          if [[ "${SIGNING_MODE:-}" == adhoc ]]; then
+            gh release upload "$RELEASE_TAG" "$UPDATE_ARCHIVE" "$UPDATE_APPCAST" "$UPDATE_DMG" --clobber
+          else
+            gh release upload "$RELEASE_TAG" "$UPDATE_ARCHIVE" "$UPDATE_APPCAST" --clobber
+          fi

@@ -2,14 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleExecutable</key><string>iPet</string>
+    <key>CFBundleExecutable</key><string>Louly</string>
     <key>CFBundleIdentifier</key><string>local.ipet.desktop</string>
-    <key>CFBundleName</key><string>iPet</string>
+    <key>CFBundleName</key><string>Louly</string>
+    <key>CFBundleDisplayName</key><string>Louly</string>
+    <key>CFBundleIconFile</key><string>LoulyAppIcon.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>SUFeedURL</key>
     <string>https://github.com/EgeSnyrt/iPet/releases/latest/download/appcast.xml</string>
+    <key>SUBundleName</key><string>Louly</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
     <key>SUAllowsAutomaticUpdates</key><true/>
@@ -18,6 +21,6 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>iPet, Louis’in Spotify dinleme animasyonunu göstermek için Spotify’ın oynatma durumunu kontrol eder.</string>
+    <string>Louly, Louis’in Spotify dinleme animasyonunu göstermek için Spotify’ın oynatma durumunu kontrol eder.</string>
 </dict>
 </plist>

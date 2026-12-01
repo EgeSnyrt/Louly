@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "iPet",
+    name: "Louly",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "iPet", targets: ["iPet"])
+        .executable(name: "Louly", targets: ["iPet"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1")
