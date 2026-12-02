@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import Observation
 import SwiftUI
 import LoulyCore
@@ -257,6 +258,7 @@ private struct TransitioningPetSprite: View {
 }
 
 private actor SpotifyPlaybackReader {
+    private static let requestTimeout: TimeInterval = 2
     private var currentOperation: (id: UUID, task: Task<SpotifyPlaybackStatus, Never>)?
 
     func playbackStatus() async -> SpotifyPlaybackStatus {
@@ -266,19 +268,20 @@ private actor SpotifyPlaybackReader {
 
         let operationID = UUID()
         let task = Task.detached(priority: .utility) { () -> SpotifyPlaybackStatus in
-            guard let script = NSAppleScript(source: "tell application id \"com.spotify.client\" to get player state as string") else {
+            guard let event = Self.playerStateEvent() else {
                 return .error
             }
-            var error: NSDictionary?
-            let result = script.executeAndReturnError(&error)
-            if let error {
-                let number = (error["NSAppleScriptErrorNumber"] as? NSNumber)?.intValue
+            let result: NSAppleEventDescriptor
+            do {
+                result = try event.sendEvent(options: .defaultOptions, timeout: Self.requestTimeout)
+            } catch {
+                let number = (error as NSError).code
                 return SpotifyPlaybackStatus.classify(errorNumber: number, playerState: nil)
             }
             return SpotifyPlaybackStatus.classify(
                 errorNumber: nil,
                 playerState: result.stringValue,
-                hasResult: result.descriptorType != 0
+                hasResult: result.descriptorType != typeNull
             )
         }
         currentOperation = (id: operationID, task: task)
@@ -287,6 +290,53 @@ private actor SpotifyPlaybackReader {
             currentOperation = nil
         }
         return status
+    }
+
+    private static func playerStateEvent() -> NSAppleEventDescriptor? {
+        let target = NSAppleEventDescriptor(bundleIdentifier: "com.spotify.client")
+        let event = NSAppleEventDescriptor(
+            eventClass: kAECoreSuite,
+            eventID: kAEGetData,
+            targetDescriptor: target,
+            returnID: AEReturnID(kAutoGenerateReturnID),
+            transactionID: AETransactionID(kAnyTransactionID)
+        )
+
+        let objectSpecifier = NSAppleEventDescriptor.record()
+        guard let nullContainer = NSAppleEventDescriptor(
+            descriptorType: DescType(typeNull), bytes: nil, length: 0
+        ) else {
+            return nil
+        }
+        objectSpecifier.setDescriptor(
+            NSAppleEventDescriptor(typeCode: OSType(cApplication)),
+            forKeyword: AEKeyword(keyAEDesiredClass)
+        )
+        objectSpecifier.setDescriptor(
+            nullContainer,
+            forKeyword: AEKeyword(keyAEContainer)
+        )
+        objectSpecifier.setDescriptor(
+            NSAppleEventDescriptor(enumCode: OSType(formPropertyID)),
+            forKeyword: AEKeyword(keyAEKeyForm)
+        )
+        objectSpecifier.setDescriptor(
+            NSAppleEventDescriptor(typeCode: OSType(0x70506C53)), // Spotify's `pPlS` player state property.
+            forKeyword: AEKeyword(keyAEKeyData)
+        )
+
+        guard let propertySpecifier = NSAppleEventDescriptor(
+            descriptorType: typeObjectSpecifier,
+            data: objectSpecifier.data
+        ) else {
+            return nil
+        }
+        event.setParam(propertySpecifier, forKeyword: keyDirectObject)
+        // Get Data expects a list of descriptor types, ordered by preference.
+        let requestedTypes = NSAppleEventDescriptor.list()
+        requestedTypes.insert(NSAppleEventDescriptor(typeCode: typeUnicodeText), at: 1)
+        event.setParam(requestedTypes, forKeyword: keyAERequestedType)
+        return event
     }
 }
 
