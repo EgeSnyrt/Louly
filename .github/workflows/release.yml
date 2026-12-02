@@ -142,8 +142,8 @@ jobs:
           chmod 600 "$RUNNER_TEMP/sparkle-private-key"
           .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
             --ed-key-file "$RUNNER_TEMP/sparkle-private-key" \
-            --download-url-prefix "https://github.com/EgeSnyrt/iPet/releases/download/$RELEASE_TAG/" \
-            --link "https://github.com/EgeSnyrt/iPet" \
+            --download-url-prefix "https://github.com/EgeSnyrt/Louly/releases/download/$RELEASE_TAG/" \
+            --link "https://github.com/EgeSnyrt/Louly" \
             "$RUNNER_TEMP/Louly-updates"
           echo "UPDATE_ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
           echo "UPDATE_APPCAST=$RUNNER_TEMP/Louly-updates/appcast.xml" >> "$GITHUB_ENV"

@@ -19,7 +19,7 @@ Developer ID credentials are optional as a complete set:
 
 ## Opening an unnotarized download
 
-Download Louly only from the [official GitHub releases](https://github.com/EgeSnyrt/iPet/releases).
+Download Louly only from the [official GitHub releases](https://github.com/EgeSnyrt/Louly/releases).
 This distribution is ad-hoc signed and not notarized by Apple. To approve it, open the DMG and
 drag Louly to Applications, then attempt to open Louly from Applications. When
 macOS blocks it, open **System Settings > Privacy & Security**, select **Open
