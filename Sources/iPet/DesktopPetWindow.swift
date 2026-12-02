@@ -38,11 +38,12 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             },
             dismiss: { [weak self] in self?.dismissWelcome(openSettings: false) }
         )))
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .resizable]
         window.title = "Louly’ye Hoş Geldin"
         window.isReleasedWhenClosed = false
         window.center()
         window.setContentSize(NSSize(width: 380, height: 280))
+        window.minSize = NSSize(width: 340, height: 220)
         window.delegate = self
         welcomeWindow = window
         NSApp.activate(ignoringOtherApps: true)
