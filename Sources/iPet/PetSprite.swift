@@ -1,6 +1,13 @@
 import AppKit
 import Observation
 import SwiftUI
+import LoulyCore
+
+private struct SpotifyPlaybackCheck {
+    let id: UUID
+    let sessionID: UUID
+    let task: Task<SpotifyPlaybackStatus, Never>
+}
 
 @MainActor
 @Observable
@@ -12,27 +19,35 @@ final class PetPlayback {
     var isRoaming = false
     var roamDistance = 0.0
     var spotifyIsPlaying = false
+    private(set) var spotifyStatus: SpotifyPlaybackStatus = .inactive
     private(set) var reactionVariant = 0
     @ObservationIgnored private var spotifyMonitorTask: Task<Void, Never>?
+    @ObservationIgnored private var spotifySessionID: UUID?
+    @ObservationIgnored private var spotifyCheck: SpotifyPlaybackCheck?
     @ObservationIgnored private let spotifyReader = SpotifyPlaybackReader()
 
     func setSpotifyMonitoring(enabled: Bool) {
         guard enabled else {
+            spotifySessionID = nil
             spotifyMonitorTask?.cancel()
             spotifyMonitorTask = nil
+            spotifyCheck?.task.cancel()
+            spotifyCheck = nil
             spotifyIsPlaying = false
+            spotifyStatus = .inactive
             return
         }
         guard spotifyMonitorTask == nil else { return }
+        let sessionID = UUID()
+        spotifySessionID = sessionID
         spotifyMonitorTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
+                guard let self, self.spotifySessionID == sessionID else { return }
                 let spotifyIsRunning = NSWorkspace.shared.runningApplications.contains {
                     $0.bundleIdentifier == "com.spotify.client"
                 }
-                self.spotifyIsPlaying = spotifyIsRunning
-                    ? await self.spotifyReader.isPlaying()
-                    : false
+                await self.refreshSpotifyStatus(sessionID: sessionID, isRunning: spotifyIsRunning)
+                guard self.spotifySessionID == sessionID else { return }
                 do {
                     try await Task.sleep(for: .seconds(3))
                 } catch {
@@ -40,6 +55,46 @@ final class PetPlayback {
                 }
             }
         }
+    }
+
+    func retrySpotifyCheck() {
+        guard let sessionID = spotifySessionID else { return }
+        Task { await refreshSpotifyStatus(sessionID: sessionID) }
+    }
+
+    private func refreshSpotifyStatus(sessionID: UUID, isRunning: Bool? = nil) async {
+        guard spotifySessionID == sessionID else { return }
+        if let spotifyCheck, spotifyCheck.sessionID == sessionID {
+            _ = await spotifyCheck.task.value
+            return
+        }
+
+        let spotifyIsRunning = isRunning ?? NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier == "com.spotify.client"
+        }
+        guard spotifyIsRunning else {
+            guard spotifySessionID == sessionID else { return }
+            applySpotifyStatus(.notRunning)
+            return
+        }
+
+        spotifyStatus = .checking
+        let checkTask = Task { await spotifyReader.playbackStatus() }
+        let checkID = UUID()
+        spotifyCheck = SpotifyPlaybackCheck(id: checkID, sessionID: sessionID, task: checkTask)
+        let status = await checkTask.value
+        guard spotifySessionID == sessionID else {
+            if spotifyCheck?.id == checkID { spotifyCheck = nil }
+            return
+        }
+        guard spotifyCheck?.id == checkID else { return }
+        spotifyCheck = nil
+        applySpotifyStatus(status)
+    }
+
+    private func applySpotifyStatus(_ status: SpotifyPlaybackStatus) {
+        spotifyStatus = status
+        spotifyIsPlaying = status == .playing
     }
 
     func react() {
@@ -202,15 +257,36 @@ private struct TransitioningPetSprite: View {
 }
 
 private actor SpotifyPlaybackReader {
-    func isPlaying() async -> Bool {
-        await Task.detached(priority: .utility) {
+    private var currentOperation: (id: UUID, task: Task<SpotifyPlaybackStatus, Never>)?
+
+    func playbackStatus() async -> SpotifyPlaybackStatus {
+        if let currentOperation {
+            return await currentOperation.task.value
+        }
+
+        let operationID = UUID()
+        let task = Task.detached(priority: .utility) { () -> SpotifyPlaybackStatus in
             guard let script = NSAppleScript(source: "tell application id \"com.spotify.client\" to get player state as string") else {
-                return false
+                return .error
             }
             var error: NSDictionary?
             let result = script.executeAndReturnError(&error)
-            return error == nil && result.stringValue == "playing"
-        }.value
+            if let error {
+                let number = (error["NSAppleScriptErrorNumber"] as? NSNumber)?.intValue
+                return SpotifyPlaybackStatus.classify(errorNumber: number, playerState: nil)
+            }
+            return SpotifyPlaybackStatus.classify(
+                errorNumber: nil,
+                playerState: result.stringValue,
+                hasResult: result.descriptorType != 0
+            )
+        }
+        currentOperation = (id: operationID, task: task)
+        let status = await task.value
+        if currentOperation?.id == operationID {
+            currentOperation = nil
+        }
+        return status
     }
 }
 
@@ -218,13 +294,7 @@ struct PetSprite: View {
     let pet: Pet
     let frame: Int
 
-    private static let assets: Bundle = {
-        if let url = Bundle.main.resourceURL?.appendingPathComponent("iPet_iPet.bundle"),
-           let bundle = Bundle(url: url) {
-            return bundle
-        }
-        return Bundle.module
-    }()
+    private static let assets = Bundle.module
 
     private static let images = Dictionary(uniqueKeysWithValues: PetCatalog.pets.map { pet in
         let frames = (0..<pet.frameCount).map { frame -> NSImage? in

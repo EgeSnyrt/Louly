@@ -11,13 +11,15 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1")
     ],
     targets: [
+        .target(name: "LoulyCore"),
         .executableTarget(
             name: "iPet",
-            dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+            dependencies: [.product(name: "Sparkle", package: "Sparkle"), "LoulyCore"],
             resources: [.process("Resources")],
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]
-        )
+        ),
+        .testTarget(name: "LoulyCoreTests", dependencies: ["LoulyCore"])
     ]
 )

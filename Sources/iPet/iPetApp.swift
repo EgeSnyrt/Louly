@@ -10,7 +10,8 @@ struct LoulyApp: App {
             MenuBarView(
                 preferences: preferences,
                 openSettings: delegate.showSettings,
-                checkForUpdates: delegate.checkForUpdates
+                checkForUpdates: delegate.checkForUpdates,
+                react: delegate.reactToMenuCommand
             )
         }
         .menuBarExtraStyle(.window)

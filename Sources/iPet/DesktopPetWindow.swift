@@ -5,12 +5,13 @@ import SwiftUI
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate {
     let preferences = PetPreferences()
-    private lazy var desktopWindow = DesktopPetWindow(preferences: preferences)
+    let playback = PetPlayback()
+    private lazy var desktopWindow = DesktopPetWindow(preferences: preferences, playback: playback)
     private var updaterController: SPUStandardUpdaterController?
 
     private lazy var settingsWindow: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(
-            rootView: SettingsView(preferences: preferences, resetPosition: { [weak self] in
+            rootView: SettingsView(preferences: preferences, playback: playback, resetPosition: { [weak self] in
                 self?.resetPosition()
             })
         ))
@@ -28,6 +29,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
 
     func checkForUpdates() {
         updaterController?.checkForUpdates(nil)
+    }
+
+    func reactToMenuCommand() {
+        guard preferences.isPetVisible, preferences.clickAnimation else { return }
+        desktopWindow.react()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -76,7 +82,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
 
 private final class DesktopPetWindow: NSPanel {
     private let preferences: PetPreferences
-    private let playback = PetPlayback()
+    private let playback: PetPlayback
     private var roamTimer: Timer?
     private var nextRoam = Date.now.addingTimeInterval(20)
     private var destination: CGPoint?
@@ -136,8 +142,9 @@ private final class DesktopPetWindow: NSPanel {
         }
     }
 
-    init(preferences: PetPreferences) {
+    init(preferences: PetPreferences, playback: PetPlayback) {
         self.preferences = preferences
+        self.playback = playback
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 112, height: 112),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -197,6 +204,12 @@ private final class DesktopPetWindow: NSPanel {
             move(to: CGPoint(x: center.x - dimension / 2, y: center.y - dimension / 2), pointer: center)
             preferences.windowOrigin = frame.origin
         }
+    }
+
+    func react() {
+        guard preferences.clickAnimation else { return }
+        touch()
+        playback.react()
     }
 
     func show() {

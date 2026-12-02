@@ -9,12 +9,27 @@ if [[ -n "${APP_BUILD:-}" && ! "$APP_BUILD" =~ ^[1-9][0-9]*$ ]]; then
     echo "APP_BUILD must be a positive integer" >&2
     exit 1
 fi
-swift build
-bin="$(swift build --show-bin-path)"
-app="$PWD/dist/Louly.app"
+if [[ -z "${APP_EXECUTABLE:-}" || -z "${APP_RESOURCE_BUNDLE:-}" ]]; then
+    swift build
+    bin="$(swift build --show-bin-path)"
+    APP_EXECUTABLE="${APP_EXECUTABLE:-$bin/Louly}"
+    if [[ -z "${APP_RESOURCE_BUNDLE:-}" ]]; then
+        shopt -s nullglob
+        resource_bundles=("$bin"/Louly*_iPet.bundle)
+        shopt -u nullglob
+        if [[ ${#resource_bundles[@]} -ne 1 || ! -d "${resource_bundles[0]}" ]]; then
+            printf 'Expected exactly one Louly target resource bundle in %s; found %s.\n' "$bin" "${#resource_bundles[@]}" >&2
+            exit 1
+        fi
+        APP_RESOURCE_BUNDLE="${resource_bundles[0]}"
+    fi
+fi
+[[ -f "$APP_EXECUTABLE" ]] || { echo "Louly executable not found: $APP_EXECUTABLE" >&2; exit 1; }
+[[ -d "$APP_RESOURCE_BUNDLE" ]] || { echo "Louly target resource bundle not found: $APP_RESOURCE_BUNDLE" >&2; exit 1; }
+app="${APP_OUTPUT:-$PWD/dist/Louly.app}"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
-cp "$bin/Louly" "$app/Contents/MacOS/"
-cp -R "$bin/iPet_iPet.bundle" "$app/Contents/Resources/"
+cp "$APP_EXECUTABLE" "$app/Contents/MacOS/Louly"
+cp -R "$APP_RESOURCE_BUNDLE" "$app/Contents/Resources/"
 sparkle_framework="$PWD/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 if [[ -d "$sparkle_framework" ]]; then
     cp -R "$sparkle_framework" "$app/Contents/Frameworks/"

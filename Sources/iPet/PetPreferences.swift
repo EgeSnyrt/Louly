@@ -4,6 +4,7 @@ import Observation
 @MainActor
 @Observable
 final class PetPreferences {
+    var isShowingResetConfirmation = false
     private enum Keys {
         static let selectedPetID = "selectedPetID"
         static let isPetVisible = "isPetVisible"
@@ -141,7 +142,7 @@ final class PetPreferences {
         louisRunsOnDrag = true
         louisMixesReactions = false
         louisJumps = false
-        showSettingsOnLaunch = true
+        showSettingsOnLaunch = false
     }
 
     private static func number(_ defaults: UserDefaults, key: String, fallback: Double,
@@ -168,7 +169,7 @@ final class PetPreferences {
         clickAnimation = defaults.object(forKey: "clickAnimation") as? Bool ?? true
         spotifyMusicMode = defaults.object(forKey: "spotifyMusicMode") as? Bool ?? false
         animationSpeed = Self.number(defaults, key: "animationSpeed", fallback: 1, range: 0.5...2)
-        showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? true
+        showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? false
         let savedPetID = defaults.string(forKey: Keys.selectedPetID)
         selectedPetID = PetCatalog.pets.contains(where: { $0.id == savedPetID })
             ? (savedPetID ?? PetCatalog.defaultPet.id)
