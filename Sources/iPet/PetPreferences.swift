@@ -29,6 +29,7 @@ final class PetPreferences {
         didSet {
             defaults.set(selectedPetID, forKey: Keys.selectedPetID)
             spotifyOptionsChanged?()
+            roamingOptionsChanged?()
         }
     }
 
@@ -41,6 +42,7 @@ final class PetPreferences {
 
     @ObservationIgnored var windowOptionsChanged: (() -> Void)?
     @ObservationIgnored var spotifyOptionsChanged: (() -> Void)?
+    @ObservationIgnored var roamingOptionsChanged: (() -> Void)?
 
     var spotifyMusicMode: Bool {
         didSet {
@@ -97,7 +99,10 @@ final class PetPreferences {
     }
 
     var louisRoams: Bool {
-        didSet { defaults.set(louisRoams, forKey: "louisRoams") }
+        didSet {
+            defaults.set(louisRoams, forKey: "louisRoams")
+            roamingOptionsChanged?()
+        }
     }
 
     var louisSleeps: Bool {

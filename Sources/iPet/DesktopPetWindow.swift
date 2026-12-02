@@ -1,6 +1,7 @@
 import AppKit
 import Sparkle
 import SwiftUI
+import LoulyCore
 
 @MainActor
 final class PetAppDelegate: NSObject, NSApplicationDelegate {
@@ -90,6 +91,9 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         preferences.spotifyOptionsChanged = { [weak self] in
             self?.desktopWindow.updateSpotifyMonitoring()
         }
+        preferences.roamingOptionsChanged = { [weak self] in
+            self?.desktopWindow.updateRoamTimer()
+        }
         updateVisibility()
         if !preferences.hasSeenWelcome {
             showWelcome()
@@ -136,6 +140,12 @@ private final class DesktopPetWindow: NSPanel {
     private var pointerDown = false
 
     private func touch() {
+        if RoamingPolicy.shouldPersistPositionBeforeStopping(
+            hasDestination: destination != nil,
+            isRoaming: playback.isRoaming
+        ) {
+            preferences.windowOrigin = frame.origin
+        }
         playback.lastTouch = .now
         nextRoam = .now.addingTimeInterval(20)
         destination = nil
@@ -204,6 +214,12 @@ private final class DesktopPetWindow: NSPanel {
         level = .floating
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(accessibilityDisplayOptionsDidChange(_:)),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil
+        )
 
         let host = DragHost(rootView: DesktopPetView(preferences: preferences, playback: playback))
         host.pressed = { [weak self] in
@@ -277,28 +293,58 @@ private final class DesktopPetWindow: NSPanel {
             y: bounds.minY + 20
         )
         move(to: origin, pointer: CGPoint(x: origin.x + frame.width / 2, y: origin.y + frame.height / 2))
+        preferences.windowOrigin = frame.origin
         if !playback.visible { touch() }
-        if roamTimer == nil {
-            let timer = Timer(timeInterval: 1.0 / 18, target: self, selector: #selector(roam),
-                              userInfo: nil, repeats: true)
-            RunLoop.main.add(timer, forMode: .common)
-            roamTimer = timer
-        }
         playback.visible = true
+        updateRoamTimer()
         updateSpotifyMonitoring()
         orderFrontRegardless()
     }
 
     func hide() {
-        roamTimer?.invalidate()
-        roamTimer = nil
-        if destination != nil { preferences.windowOrigin = frame.origin }
+        stopRoamTimer()
         pointerDown = false
         touch()
         playback.visible = false
         updateSpotifyMonitoring()
         playback.reactionStart = nil
         orderOut(nil)
+    }
+
+    func updateRoamTimer() {
+        let shouldRun = RoamingPolicy.shouldRun(
+            isVisible: playback.visible,
+            isLouis: preferences.selectedPetID == "louis",
+            isEnabled: preferences.louisRoams,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+        guard shouldRun else {
+            stopRoamTimer()
+            return
+        }
+        guard roamTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 18, target: self, selector: #selector(roam),
+                          userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        roamTimer = timer
+    }
+
+    private func stopRoamTimer() {
+        roamTimer?.invalidate()
+        roamTimer = nil
+        if RoamingPolicy.shouldPersistPositionBeforeStopping(
+            hasDestination: destination != nil,
+            isRoaming: playback.isRoaming
+        ) {
+            preferences.windowOrigin = frame.origin
+        }
+        destination = nil
+        playback.direction = 0
+        playback.isRoaming = false
+    }
+
+    @objc private func accessibilityDisplayOptionsDidChange(_ notification: Notification) {
+        updateRoamTimer()
     }
 
     func updateSpotifyMonitoring() {
@@ -319,10 +365,7 @@ private final class DesktopPetWindow: NSPanel {
                     < (second.isNull ? 0 : second.width * second.height)
             }
         guard let bounds = screen?.visibleFrame else { return }
-        setFrameOrigin(CGPoint(
-            x: min(max(origin.x, bounds.minX), max(bounds.minX, bounds.maxX - frame.width)),
-            y: min(max(origin.y, bounds.minY), max(bounds.minY, bounds.maxY - frame.height))
-        ))
+        setFrameOrigin(WindowPlacement.clampedOrigin(origin, windowSize: frame.size, to: bounds))
     }
 }
 
