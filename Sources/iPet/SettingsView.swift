@@ -120,9 +120,9 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                VStack(spacing: 8) {
+                VStack(spacing: 4) {
                     positionButton("Yukarı", symbol: "arrow.up", dx: 0, dy: 20)
-                    HStack(spacing: 8) {
+                    HStack(spacing: 4) {
                         positionButton("Sola", symbol: "arrow.left", dx: -20, dy: 0)
                         positionButton("Sağa", symbol: "arrow.right", dx: 20, dy: 0)
                     }
@@ -137,7 +137,7 @@ struct SettingsView: View {
     private func positionButton(_ label: String, symbol: String, dx: CGFloat, dy: CGFloat) -> some View {
         Button { nudgePosition(dx, dy) } label: {
             Image(systemName: symbol)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: 44, minHeight: 36)
                 .contentShape(Rectangle())
         }
         .disabled(!preferences.isPetVisible)
