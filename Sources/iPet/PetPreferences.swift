@@ -8,6 +8,7 @@ final class PetPreferences {
     private enum Keys {
         static let selectedPetID = "selectedPetID"
         static let isPetVisible = "isPetVisible"
+        static let hasSeenWelcome = "hasSeenWelcome"
     }
 
     @ObservationIgnored var visibilityChanged: (() -> Void)?
@@ -127,6 +128,12 @@ final class PetPreferences {
         }
     }
 
+    var hasSeenWelcome: Bool {
+        didSet {
+            defaults.set(hasSeenWelcome, forKey: Keys.hasSeenWelcome)
+        }
+    }
+
     func resetOptions() {
         size = 112
         opacity = 1
@@ -170,6 +177,7 @@ final class PetPreferences {
         spotifyMusicMode = defaults.object(forKey: "spotifyMusicMode") as? Bool ?? false
         animationSpeed = Self.number(defaults, key: "animationSpeed", fallback: 1, range: 0.5...2)
         showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? false
+        hasSeenWelcome = defaults.bool(forKey: Keys.hasSeenWelcome)
         let savedPetID = defaults.string(forKey: Keys.selectedPetID)
         selectedPetID = PetCatalog.pets.contains(where: { $0.id == savedPetID })
             ? (savedPetID ?? PetCatalog.defaultPet.id)

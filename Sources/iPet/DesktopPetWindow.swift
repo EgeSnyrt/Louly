@@ -9,6 +9,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     let loginLaunch = LoginLaunchManager()
     private lazy var desktopWindow = DesktopPetWindow(preferences: preferences, playback: playback)
     private var updaterController: SPUStandardUpdaterController?
+    private var welcomeWindow: NSWindow?
 
     private lazy var settingsWindow: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(
@@ -28,6 +29,35 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     func showSettings() {
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow.makeKeyAndOrderFront(nil)
+    }
+
+    private func showWelcome() {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(
+            openSettings: { [weak self] in
+                self?.dismissWelcome(openSettings: true)
+            },
+            dismiss: { [weak self] in self?.dismissWelcome(openSettings: false) }
+        )))
+        window.styleMask = [.titled, .closable]
+        window.title = "Louly’ye Hoş Geldin"
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.setContentSize(NSSize(width: 380, height: 280))
+        window.delegate = self
+        welcomeWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func dismissWelcome(openSettings: Bool) {
+        guard welcomeWindow != nil else { return }
+        // Clear the delegate identity before closing so windowWillClose can't
+        // process this dismissal a second time.
+        let window = welcomeWindow
+        welcomeWindow = nil
+        preferences.hasSeenWelcome = true
+        window?.close()
+        if openSettings || preferences.showSettingsOnLaunch { showSettings() }
     }
 
     func checkForUpdates() {
@@ -60,7 +90,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             self?.desktopWindow.updateSpotifyMonitoring()
         }
         updateVisibility()
-        if preferences.showSettingsOnLaunch { showSettings() }
+        if !preferences.hasSeenWelcome {
+            showWelcome()
+        } else if preferences.showSettingsOnLaunch {
+            showSettings()
+        }
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
@@ -80,6 +114,15 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         } else {
             desktopWindow.hide()
         }
+    }
+}
+
+extension PetAppDelegate: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === welcomeWindow else { return }
+        welcomeWindow = nil
+        preferences.hasSeenWelcome = true
+        if preferences.showSettingsOnLaunch { showSettings() }
     }
 }
 
