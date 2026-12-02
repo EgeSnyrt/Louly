@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
     @Bindable var preferences: PetPreferences
     @Bindable var playback: PetPlayback
+    @Bindable var loginLaunch: LoginLaunchManager
 
     let resetPosition: () -> Void
 
@@ -140,6 +142,9 @@ struct SettingsView: View {
                                 Button("Yeniden dene", action: playback.retrySpotifyCheck)
                             }
                         }
+                        if playback.spotifyStatus == .permissionDenied {
+                            Button("Sistem Ayarları’nı aç", action: openSystemSettings)
+                        }
                     }
                     if playback.spotifyStatus != .permissionDenied && playback.spotifyStatus != .error {
                         Text("Yalnızca oynatma durumu kontrol edilir. Spotify açıkken macOS erişim izni isteyebilir.")
@@ -190,8 +195,25 @@ struct SettingsView: View {
         )
     }
 
+    private func openSystemSettings() {
+        guard let settingsURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") else { return }
+        _ = NSWorkspace.shared.open(settingsURL)
+    }
+
     private var behavior: some View {
         Form {
+            Section("Louly") {
+                Toggle("Mac’e giriş yaptığımda Louly’yi aç", isOn: Binding(
+                    get: { loginLaunch.status.isEnabled },
+                    set: { loginLaunch.setEnabled($0) }
+                ))
+                Text(loginLaunch.failureMessage ?? loginLaunch.status.message)
+                    .font(.caption)
+                    .foregroundStyle(loginLaunch.failureMessage == nil ? Color.secondary : Color.red)
+                if loginLaunch.status == .requiresApproval {
+                    Button("Giriş Öğeleri ayarlarını aç", action: loginLaunch.openLoginItemsSettings)
+                }
+            }
             Toggle("Diğer pencerelerin üstünde tut", isOn: $preferences.alwaysOnTop)
             Toggle("Tüm Spaces masaüstlerinde göster", isOn: $preferences.allSpaces)
             Toggle("Tıklamaları alttaki uygulamaya geçir", isOn: $preferences.clickThrough)
@@ -205,5 +227,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: loginLaunch.refresh)
     }
 }

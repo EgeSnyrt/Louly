@@ -6,12 +6,13 @@ import SwiftUI
 final class PetAppDelegate: NSObject, NSApplicationDelegate {
     let preferences = PetPreferences()
     let playback = PetPlayback()
+    let loginLaunch = LoginLaunchManager()
     private lazy var desktopWindow = DesktopPetWindow(preferences: preferences, playback: playback)
     private var updaterController: SPUStandardUpdaterController?
 
     private lazy var settingsWindow: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(
-            rootView: SettingsView(preferences: preferences, playback: playback, resetPosition: { [weak self] in
+            rootView: SettingsView(preferences: preferences, playback: playback, loginLaunch: loginLaunch, resetPosition: { [weak self] in
                 self?.resetPosition()
             })
         ))
