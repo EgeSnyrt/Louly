@@ -30,23 +30,8 @@ The published `v0.1.0` release predates Sparkle and has no update-capable
 appcast. Users on that version must install a newer DMG once before Sparkle
 can deliver subsequent updates.
 
-## Secrets
-
-`SPARKLE_PRIVATE_KEY` is required. Its matching public key is embedded in
-`Scripts/Info.plist`; never commit or paste the private key into source code or
-an issue.
-
-For Developer ID signing and notarization, configure all of these repository
-Actions secrets together:
-
-| Secret | Value |
-| --- | --- |
-| `APPLE_CERTIFICATE_P12` | Base64-encoded Developer ID Application certificate exported as a `.p12` |
-| `APPLE_CERTIFICATE_PASSWORD` | Password used when exporting that certificate |
-| `KEYCHAIN_PASSWORD` | Temporary password for the CI keychain |
-| `APPLE_ID` | Apple ID used for notarization |
-| `APPLE_TEAM_ID` | Apple Developer team ID |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
+Signing and notarization credentials are configured in GitHub Actions repository
+settings and are never stored in this repository.
 
 The release workflow runs when a stable `vMAJOR.MINOR.PATCH` GitHub Release is
 published. It attaches the update ZIP and `appcast.xml`; the ad-hoc path also
