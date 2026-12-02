@@ -99,7 +99,14 @@ jobs:
             "$ARM64_BIN/Louly" \
             "$X86_64_BIN/Louly" \
             -output "$APP/Contents/MacOS/Louly"
-          cp -R "$ARM64_BIN/iPet_iPet.bundle" "$APP/Contents/Resources/"
+          shopt -s nullglob
+          RESOURCE_BUNDLES=("$ARM64_BIN"/Louly*_iPet.bundle)
+          shopt -u nullglob
+          if [[ ${#RESOURCE_BUNDLES[@]} -ne 1 || ! -d "${RESOURCE_BUNDLES[0]}" ]]; then
+            printf 'Expected exactly one target resource bundle in %s; found %s.\n' "$ARM64_BIN" "${#RESOURCE_BUNDLES[@]}" >&2
+            exit 1
+          fi
+          cp -R "${RESOURCE_BUNDLES[0]}" "$APP/Contents/Resources/"
           cp -R .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/"
           cp Scripts/Info.plist "$APP/Contents/Info.plist"
           cp Scripts/LoulyAppIcon.icns "$APP/Contents/Resources/"
