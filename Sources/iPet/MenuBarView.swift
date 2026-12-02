@@ -3,6 +3,7 @@ import SwiftUI
 struct MenuBarView: View {
     @Bindable var preferences: PetPreferences
     let openSettings: () -> Void
+    let openWelcome: () -> Void
     let checkForUpdates: () -> Void
     let react: () -> Void
 
@@ -37,6 +38,10 @@ struct MenuBarView: View {
             Button("Maskotları ve ayarları aç…") {
                 openSettings()
             }
+
+            Button("Louly’yi yeniden tanıt…", action: openWelcome)
+                .accessibilityLabel("Louly’yi yeniden tanıt")
+                .accessibilityHint("Hoş geldin penceresini yeniden açar.")
 
             Button("Güncellemeleri denetle…", action: checkForUpdates)
 

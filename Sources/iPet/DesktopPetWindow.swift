@@ -32,7 +32,13 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.makeKeyAndOrderFront(nil)
     }
 
-    private func showWelcome() {
+    func showWelcome() {
+        if let welcomeWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            welcomeWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+
         let window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(
             openSettings: { [weak self] in
                 self?.dismissWelcome(openSettings: true)

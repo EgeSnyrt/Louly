@@ -10,6 +10,7 @@ struct LoulyApp: App {
             MenuBarView(
                 preferences: preferences,
                 openSettings: delegate.showSettings,
+                openWelcome: delegate.showWelcome,
                 checkForUpdates: delegate.checkForUpdates,
                 react: delegate.reactToMenuCommand
             )
