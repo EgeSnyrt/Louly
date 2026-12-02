@@ -3,13 +3,19 @@ name: Build and publish macOS release
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing published stable release tag to rebuild (for example v1.0.0)
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +65,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)([-+][0-9A-Za-z.-]+)?$ ]] || {
@@ -73,18 +80,26 @@ jobs:
           }
           test -n "$SPARKLE_PRIVATE_KEY" || { echo "Missing SPARKLE_PRIVATE_KEY secret" >&2; exit 1; }
           [[ "$SIGNING_MODE" == developer-id || "$SIGNING_MODE" == adhoc ]] || { echo "Signing mode was not configured" >&2; exit 1; }
+          RELEASE_METADATA="$(gh release view "$RELEASE_TAG" --json tagName,isDraft,isPrerelease)"
+          [[ "$(jq -r '.tagName' <<< "$RELEASE_METADATA")" == "$RELEASE_TAG" ]] || { echo "The selected release tag does not exist." >&2; exit 1; }
+          [[ "$(jq -r '.isDraft' <<< "$RELEASE_METADATA")" == false && "$(jq -r '.isPrerelease' <<< "$RELEASE_METADATA")" == false ]] || {
+            echo "Assets can only be rebuilt for an existing published stable release." >&2
+            exit 1
+          }
           APP_BUILD="$((GITHUB_RUN_NUMBER + 1))"
           swift package resolve
           swift build -c release --triple arm64-apple-macosx14.0 --build-path .build/release-arm64
           swift build -c release --triple x86_64-apple-macosx14.0 --build-path .build/release-x86_64
+          ARM64_BIN="$(swift build -c release --triple arm64-apple-macosx14.0 --build-path .build/release-arm64 --show-bin-path)"
+          X86_64_BIN="$(swift build -c release --triple x86_64-apple-macosx14.0 --build-path .build/release-x86_64 --show-bin-path)"
 
           APP="$PWD/dist/Louly.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
           lipo -create \
-            .build/release-arm64/out/Products/Release/Louly \
-            .build/release-x86_64/out/Products/Release/Louly \
+            "$ARM64_BIN/Louly" \
+            "$X86_64_BIN/Louly" \
             -output "$APP/Contents/MacOS/Louly"
-          cp -R .build/release-arm64/out/Products/Release/iPet_iPet.bundle "$APP/Contents/Resources/"
+          cp -R "$ARM64_BIN/iPet_iPet.bundle" "$APP/Contents/Resources/"
           cp -R .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/"
           cp Scripts/Info.plist "$APP/Contents/Info.plist"
           cp Scripts/LoulyAppIcon.icns "$APP/Contents/Resources/"
@@ -152,7 +167,7 @@ jobs:
       - name: Attach updater feed and app archive to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           if [[ "${SIGNING_MODE:-}" == adhoc ]]; then
