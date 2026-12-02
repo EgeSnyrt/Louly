@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Bindable var loginLaunch: LoginLaunchManager
 
     let resetPosition: () -> Void
+    let nudgePosition: (CGFloat, CGFloat) -> Void
 
     private var clickThroughHelpText: String {
         let mouseHelp = "Bu seçenek açıkken maskotu fareyle hareket ettiremez veya tıklayamazsın. Fareyle etkileşimi geri açmak için Davranış sekmesinde “Tıklamaları alttaki uygulamaya geçir” seçeneğini kapat."
@@ -110,8 +111,38 @@ struct SettingsView: View {
                     .monospacedDigit()
             }
             Button("Maskotun konumunu sıfırla", action: resetPosition)
+            Section("Maskot konumu") {
+                Text("Sürüklemeden taşımak için yön düğmelerini kullan. Her basış maskotu 20 punto hareket ettirir.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !preferences.isPetVisible {
+                    Text("Taşımak için önce maskotu masaüstünde göster.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 4) {
+                    positionButton("Yukarı", symbol: "arrow.up", dx: 0, dy: 20)
+                    HStack(spacing: 4) {
+                        positionButton("Sola", symbol: "arrow.left", dx: -20, dy: 0)
+                        positionButton("Sağa", symbol: "arrow.right", dx: 20, dy: 0)
+                    }
+                    positionButton("Aşağı", symbol: "arrow.down", dx: 0, dy: -20)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private func positionButton(_ label: String, symbol: String, dx: CGFloat, dy: CGFloat) -> some View {
+        Button { nudgePosition(dx, dy) } label: {
+            Image(systemName: symbol)
+                .frame(minWidth: 44, minHeight: 36)
+                .contentShape(Rectangle())
+        }
+        .disabled(!preferences.isPetVisible)
+        .accessibilityLabel("Maskotu \(label.lowercased()) taşı")
+        .accessibilityHint("Maskotu 20 punto \(label.lowercased()) taşır.")
     }
 
     private var animations: some View {

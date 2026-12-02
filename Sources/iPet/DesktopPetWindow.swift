@@ -14,6 +14,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         let window = NSWindow(contentViewController: NSHostingController(
             rootView: SettingsView(preferences: preferences, playback: playback, loginLaunch: loginLaunch, resetPosition: { [weak self] in
                 self?.resetPosition()
+            }, nudgePosition: { [weak self] dx, dy in
+                self?.desktopWindow.nudge(dx: dx, dy: dy)
             })
         ))
         window.styleMask = [.titled, .closable]
@@ -211,6 +213,15 @@ private final class DesktopPetWindow: NSPanel {
         guard preferences.clickAnimation else { return }
         touch()
         playback.react()
+    }
+
+    func nudge(dx: CGFloat, dy: CGFloat) {
+        guard isVisible else { return }
+        touch()
+        let targetOrigin = CGPoint(x: frame.minX + dx, y: frame.minY + dy)
+        move(to: targetOrigin, pointer: CGPoint(x: targetOrigin.x + frame.width / 2,
+                                                y: targetOrigin.y + frame.height / 2))
+        preferences.windowOrigin = frame.origin
     }
 
     func show() {
